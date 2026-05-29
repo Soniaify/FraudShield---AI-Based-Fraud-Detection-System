@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FraudShield — AI Fraud Detection</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #181b22;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --accent: #00e5a0;
+    --accent2: #005fff;
+    --danger: #ff4545;
+    --warn: #ffb020;
+    --low: #00c9ff;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; }
+
+  /* ─── Layout ─── */
+  .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 28px 16px; display: flex; flex-direction: column; gap: 4px; }
+  .logo { font-size: 18px; font-weight: 800; color: var(--accent); letter-spacing: -0.5px; padding: 0 8px 24px; }
+  .logo span { color: var(--muted); font-weight: 400; }
+  .nav-item { padding: 9px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--muted); transition: all .15s; display: flex; align-items: center; gap: 8px; letter-spacing: .3px; }
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active { background: rgba(0,229,160,.08); color: var(--accent); }
+  .nav-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .nav-section { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 1.2px; padding: 16px 12px 4px; text-transform: uppercase; }
+  .main { padding: 32px 36px; overflow-y: auto; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ─── Header ─── */
+  .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 28px; }
+  .page-title { font-size: 26px; font-weight: 800; letter-spacing: -1px; }
+  .page-sub { font-size: 13px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+  .live-badge { display: flex; align-items: center; gap: 6px; background: rgba(0,229,160,.08); border: 1px solid rgba(0,229,160,.2); border-radius: 20px; padding: 6px 14px; font-size: 12px; color: var(--accent); font-weight: 600; }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(0.75)} }
+
+  /* ─── Cards / Metrics ─── */
+  .metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+  .metric-label { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .metric-value { font-size: 28px; font-weight: 800; letter-spacing: -1.5px; }
+  .metric-sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+  .metric.danger { border-color: rgba(255,69,69,.3); }
+  .metric.warn { border-color: rgba(255,176,32,.3); }
+  .metric.ok { border-color: rgba(0,229,160,.3); }
+  .c-danger { color: var(--danger); }
+  .c-warn { color: var(--warn); }
+  .c-ok { color: var(--accent); }
+  .c-low { color: var(--low); }
+
+  /* ─── Chart cards ─── */
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .chart-grid.wide { grid-template-columns: 2fr 1fr; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; }
+  .card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-bottom: 16px; }
+  .chart-wrap { position: relative; height: 220px; }
+
+  /* ─── Transaction table ─── */
+  .txn-table { width: 100%; border-collapse: collapse; font-size: 13px; font-family: var(--mono); }
+  .txn-table th { text-align: left; padding: 10px 12px; font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); font-family: var(--sans); }
+  .txn-table td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .txn-table tr:last-child td { border-bottom: none; }
+  .txn-table tr:hover td { background: rgba(255,255,255,.02); }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 4px; font-size: 11px; font-weight: 700; font-family: var(--sans); letter-spacing: .3px; }
+  .badge.CRITICAL { background: rgba(255,69,69,.15); color: #ff7070; }
+  .badge.HIGH     { background: rgba(255,176,32,.15); color: #ffcc55; }
+  .badge.MEDIUM   { background: rgba(0,201,255,.12); color: #50d4ff; }
+  .badge.LOW      { background: rgba(80,180,255,.1);  color: #80c0ff; }
+  .badge.MINIMAL  { background: rgba(0,229,160,.1);   color: var(--accent); }
+
+  /* ─── Score bar ─── */
+  .score-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .score-bar-bg { flex: 1; height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .score-bar-fill { height: 100%; border-radius: 2px; transition: width .4s; }
+  .score-num { font-size: 11px; min-width: 28px; text-align: right; color: var(--muted); }
+
+  /* ─── Simulator ─── */
+  .sim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .sim-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  .form-group { margin-bottom: 18px; }
+  .form-label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); margin-bottom: 8px; }
+  .form-label span { font-weight: 400; font-family: var(--mono); color: var(--text); letter-spacing: 0; text-transform: none; font-size: 12px; float: right; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .toggle-row { display: flex; align-items: center; gap: 10px; }
+  .toggle { position: relative; width: 38px; height: 22px; cursor: pointer; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-thumb { position: absolute; inset: 0; background: var(--surface2); border: 1px solid var(--border2); border-radius: 11px; transition: .2s; }
+  .toggle-thumb::before { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: .2s; }
+  .toggle input:checked + .toggle-thumb { background: rgba(0,229,160,.2); border-color: var(--accent); }
+  .toggle input:checked + .toggle-thumb::before { transform: translateX(16px); background: var(--accent); }
+  .toggle-label { font-size: 13px; color: var(--text); }
+
+  /* ─── Score result ─── */
+  .result-panel { background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  .result-tier { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .score-circle-wrap { display: flex; align-items: center; gap: 20px; margin: 16px 0; }
+  .score-big { font-size: 56px; font-weight: 800; letter-spacing: -3px; line-height: 1; }
+  .score-label { font-size: 12px; color: var(--muted); font-family: var(--mono); margin-top: 4px; }
+  .breakdown { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .breakdown-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+  .breakdown-key { color: var(--muted); }
+  .breakdown-bar-wrap { flex: 1; margin: 0 12px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .breakdown-bar { height: 100%; background: var(--accent); border-radius: 2px; transition: width .5s; }
+  .fired-rules { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .fired-rule { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 5px 0; font-family: var(--mono); }
+  .fired-rule-sev { width: 60px; text-align: center; font-family: var(--sans); font-weight: 700; font-size: 10px; letter-spacing: .5px; }
+  .run-btn { width: 100%; padding: 13px; background: var(--accent); color: #050f0a; border: none; border-radius: 8px; font-family: var(--sans); font-size: 14px; font-weight: 800; letter-spacing: .3px; cursor: pointer; transition: opacity .15s; margin-top: 4px; }
+  .run-btn:hover { opacity: .88; }
+
+  /* ─── Architecture ─── */
+  .arch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .arch-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .arch-icon { font-size: 24px; margin-bottom: 10px; }
+  .arch-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  .arch-desc { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .arch-tag { display: inline-block; margin-top: 8px; padding: 2px 8px; background: rgba(0,95,255,.15); color: #70a0ff; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .5px; font-family: var(--mono); }
+
+  /* ─── Scrollbar ─── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="logo">Fraud<span>Shield</span></div>
+    <div class="nav-section">Monitor</div>
+    <div class="nav-item active" onclick="show('dashboard',this)"><span class="nav-dot"></span>Dashboard</div>
+    <div class="nav-item" onclick="show('feed',this)"><span class="nav-dot"></span>Live Feed</div>
+    <div class="nav-section">Analyze</div>
+    <div class="nav-item" onclick="show('simulator',this)"><span class="nav-dot"></span>Simulator</div>
+    <div class="nav-item" onclick="show('patterns',this)"><span class="nav-dot"></span>Patterns</div>
+    <div class="nav-section">System</div>
+    <div class="nav-item" onclick="show('architecture',this)"><span class="nav-dot"></span>Architecture</div>
+  </nav>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- ── DASHBOARD ── -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Overview</div>
+          <div class="page-sub">Last updated: <span id="last-updated">—</span></div>
+        </div>
+        <div class="live-badge"><span class="pulse"></span>LIVE MONITORING</div>
+      </div>
+
+      <div class="metric-grid">
+        <div class="metric ok">
+          <div class="metric-label">Total Transactions</div>
+          <div class="metric-value c-ok" id="m-total">0</div>
+          <div class="metric-sub">+<span id="m-new">0</span> in last hour</div>
+        </div>
+        <div class="metric danger">
+          <div class="metric-label">Fraud Alerts</div>
+          <div class="metric-value c-danger" id="m-alerts">0</div>
+          <div class="metric-sub">CRITICAL + HIGH tier</div>
+        </div>
+        <div class="metric warn">
+          <div class="metric-label">Avg Fraud Score</div>
+          <div class="metric-value c-warn" id="m-avg-score">0</div>
+          <div class="metric-sub">/ 100 max</div>
+        </div>
+        <div class="metric ok">
+          <div class="metric-label">Model ROC-AUC</div>
+          <div class="metric-value c-ok">1.00</div>
+          <div class="metric-sub">Random Forest + ISO</div>
+        </div>
+      </div>
+
+      <div class="chart-grid wide">
+        <div class="card">
+          <div class="card-title">Fraud Score Distribution — Last 100 Transactions</div>
+          <div class="chart-wrap"><canvas id="chartDist" role="img" aria-label="Score distribution chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Risk Tier Breakdown</div>
+          <div class="chart-wrap"><canvas id="chartTier" role="img" aria-label="Risk tier pie chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Feature Importance (Random Forest)</div>
+        <div class="chart-wrap" style="height:200px"><canvas id="chartFI" role="img" aria-label="Feature importance bar chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ── LIVE FEED ── -->
+    <div class="page" id="page-feed">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Live Feed</div>
+          <div class="page-sub">Streaming transaction monitor</div>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button onclick="clearFeed()" style="background:var(--surface);border:1px solid var(--border2);color:var(--muted);padding:7px 14px;border-radius:8px;cursor:pointer;font-family:var(--sans);font-size:12px;font-weight:600">Clear</button>
+          <button onclick="toggleFeed()" id="feed-btn" style="background:var(--accent);border:none;color:#050f0a;padding:7px 16px;border-radius:8px;cursor:pointer;font-family:var(--sans);font-size:12px;font-weight:800">■ PAUSE</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table class="txn-table">
+          <thead>
+            <tr>
+              <th>Transaction ID</th>
+              <th>Amount</th>
+              <th>Hour</th>
+              <th>Velocity</th>
+              <th>Fraud Score</th>
+              <th>Risk Tier</th>
+              <th>Rules Fired</th>
+            </tr>
+          </thead>
+          <tbody id="feed-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── SIMULATOR ── -->
+    <div class="page" id="page-simulator">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Transaction Simulator</div>
+          <div class="page-sub">Adjust parameters and run the scoring engine</div>
+        </div>
+      </div>
+      <div class="sim-grid">
+        <div class="sim-panel">
+          <div class="form-group">
+            <label class="form-label">Transaction Amount ($) <span id="lbl-amount">500</span></label>
+            <input type="range" id="s-amount" min="1" max="5000" value="500" oninput="document.getElementById('lbl-amount').textContent=this.value">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Hour of Day (0–23) <span id="lbl-hour">14</span></label>
+            <input type="range" id="s-hour" min="0" max="23" value="14" oninput="document.getElementById('lbl-hour').textContent=this.value">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Transactions in Last Hour <span id="lbl-vel">1</span></label>
+            <input type="range" id="s-velocity" min="0" max="20" value="1" oninput="document.getElementById('lbl-vel').textContent=this.value">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Merchant Risk Score <span id="lbl-risk">0.2</span></label>
+            <input type="range" id="s-risk" min="0" max="1" step="0.01" value="0.2" oninput="document.getElementById('lbl-risk').textContent=parseFloat(this.value).toFixed(2)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Avg Amount Last 30d ($) <span id="lbl-avg">400</span></label>
+            <input type="range" id="s-avg" min="10" max="3000" value="400" oninput="document.getElementById('lbl-avg').textContent=this.value">
+          </div>
+          <div class="form-group">
+            <div class="toggle-row">
+              <label class="toggle"><input type="checkbox" id="s-loc"><span class="toggle-thumb"></span></label>
+              <span class="toggle-label">Location Changed</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <div class="toggle-row">
+              <label class="toggle"><input type="checkbox" id="s-card" checked><span class="toggle-thumb"></span></label>
+              <span class="toggle-label">Card Present</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <div class="toggle-row">
+              <label class="toggle"><input type="checkbox" id="s-intl"><span class="toggle-thumb"></span></label>
+              <span class="toggle-label">International Transaction</span>
+            </div>
+          </div>
+          <button class="run-btn" onclick="runSimulator()">▶ RUN FRAUD SCORE</button>
+        </div>
+
+        <div class="result-panel" id="result-panel">
+          <div style="color:var(--muted);font-size:13px;text-align:center;margin-top:60px">Configure parameters and click<br><strong style="color:var(--text)">RUN FRAUD SCORE</strong> to see results.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── PATTERNS ── -->
+    <div class="page" id="page-patterns">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Pattern Analysis</div>
+          <div class="page-sub">Anomaly trends and rule firing frequency</div>
+        </div>
+      </div>
+      <div class="chart-grid">
+        <div class="card">
+          <div class="card-title">Fraud Score Over Time (Simulated)</div>
+          <div class="chart-wrap"><canvas id="chartTime" role="img" aria-label="Fraud scores over time"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Rule Activation Frequency</div>
+          <div class="chart-wrap"><canvas id="chartRules" role="img" aria-label="Rule activation frequency"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-grid">
+        <div class="card">
+          <div class="card-title">Amount vs Fraud Score (Scatter)</div>
+          <div class="chart-wrap"><canvas id="chartScatter" role="img" aria-label="Amount vs fraud score scatter plot"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Hour of Day vs Alert Rate</div>
+          <div class="chart-wrap"><canvas id="chartHour" role="img" aria-label="Hour vs alert rate"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ARCHITECTURE ── -->
+    <div class="page" id="page-architecture">
+      <div class="page-header">
+        <div>
+          <div class="page-title">System Architecture</div>
+          <div class="page-sub">Components, data flow, and AI concepts</div>
+        </div>
+      </div>
+      <div class="arch-grid">
+        <div class="arch-card">
+          <div class="arch-icon">📥</div>
+          <div class="arch-title">Transaction Ingestion</div>
+          <div class="arch-desc">Streaming input layer accepts real-time transaction events. Validates schema, enriches with historical aggregates (30-day avg, velocity counters), and routes to scoring pipeline.</div>
+          <span class="arch-tag">DATA LAYER</span>
+        </div>
+        <div class="arch-card">
+          <div class="arch-icon">📏</div>
+          <div class="arch-title">Rule-Based Engine</div>
+          <div class="arch-desc">7 expert-defined rules fire independently. Each rule carries a severity weight (CRITICAL → MINIMAL). Fired rules sum into a normalized 0–1 rule score. Enables full auditability.</div>
+          <span class="arch-tag">RULES ENGINE</span>
+        </div>
+        <div class="arch-card">
+          <div class="arch-icon">🌲</div>
+          <div class="arch-title">Random Forest Classifier</div>
+          <div class="arch-desc">200 decision trees trained on 10 engineered features. Class-weight="balanced" handles the 95/5 imbalance. Outputs a calibrated probability of fraud (0–1) via Scikit-learn Pipeline with StandardScaler.</div>
+          <span class="arch-tag">ML MODEL</span>
+        </div>
+        <div class="arch-card">
+          <div class="arch-icon">🔍</div>
+          <div class="arch-title">Isolation Forest</div>
+          <div class="arch-desc">Unsupervised anomaly detection — no fraud labels required. Isolates outliers by recursively partitioning feature space. Produces an anomaly score independent of the supervised model.</div>
+          <span class="arch-tag">ANOMALY DETECTION</span>
+        </div>
+        <div class="arch-card">
+          <div class="arch-icon">⚖️</div>
+          <div class="arch-title">Hybrid Scoring Engine</div>
+          <div class="arch-desc">Combines rule score (40% weight) + ML probability (60% weight) into a single 0–100 fraud score. Score maps to 5 risk tiers: MINIMAL → CRITICAL. Threshold for alert generation is configurable.</div>
+          <span class="arch-tag">FUSION LAYER</span>
+        </div>
+        <div class="arch-card">
+          <div class="arch-icon">🚨</div>
+          <div class="arch-title">Alert Generator</div>
+          <div class="arch-desc">Triggers on scores ≥ 60 (HIGH/CRITICAL). Generates structured alerts listing every fired rule, its severity, and all contributing scores. Designed to integrate with Slack, PagerDuty, or case management.</div>
+          <span class="arch-tag">ALERTING</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">Data Flow</div>
+        <div style="font-family:var(--mono);font-size:12px;color:var(--muted);line-height:2.2">
+          <span style="color:var(--accent)">Transaction</span>
+          &nbsp;→&nbsp; <span style="color:var(--low)">Feature Engineering</span>
+          &nbsp;→&nbsp; <span style="color:var(--warn)">Rule Engine</span>
+          &nbsp;+&nbsp; <span style="color:var(--warn)">Random Forest</span>
+          &nbsp;+&nbsp; <span style="color:var(--warn)">Isolation Forest</span>
+          &nbsp;→&nbsp; <span style="color:#b080ff">Fusion (40/60 blend)</span>
+          &nbsp;→&nbsp; <span style="color:var(--danger)">Score + Tier</span>
+          &nbsp;→&nbsp; <span style="color:var(--text)">Alert / Allow</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">Example Rule Logic</div>
+        <pre style="font-family:var(--mono);font-size:12px;color:var(--muted);line-height:1.8;white-space:pre-wrap"><span style="color:#b080ff">IF</span> transaction_amount <span style="color:var(--warn)">&gt; 5× user avg</span>
+<span style="color:#b080ff">AND</span> location_changed <span style="color:var(--warn)">== True</span>
+<span style="color:#b080ff">THEN</span> fire R07 <span style="color:var(--danger)">(CRITICAL, weight=0.35)</span>
+
+<span style="color:#b080ff">IF</span> hour <span style="color:var(--warn)">&lt; 06:00</span>
+<span style="color:#b080ff">AND</span> card_not_present <span style="color:var(--warn)">== True</span>
+<span style="color:#b080ff">AND</span> is_international <span style="color:var(--warn)">== True</span>
+<span style="color:#b080ff">THEN</span> fire R04 + R06 <span style="color:var(--danger)">(combined HIGH)</span></pre>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── State ──────────────────────────────────
+const txns = [];
+let feedRunning = true;
+let feedInterval;
+let totalCount = 0;
+let alertCount = 0;
+
+// ── Nav ────────────────────────────────────
+function show(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'patterns') initPatternCharts();
+}
+
+// ── Synthetic scoring ──────────────────────
+const RULES = [
+  { id:'R01', name:'Unusually large amount',        sev:'HIGH',     w:0.30, fn: r => r.amtVsAvg > 5 },
+  { id:'R02', name:'Rapid velocity',                sev:'HIGH',     w:0.25, fn: r => r.vel >= 5 },
+  { id:'R03', name:'Sudden location change',        sev:'MEDIUM',   w:0.20, fn: r => r.locChange },
+  { id:'R04', name:'Late-night transaction',        sev:'LOW',      w:0.10, fn: r => r.hour < 6 || r.hour > 23 },
+  { id:'R05', name:'High-risk merchant',            sev:'MEDIUM',   w:0.15, fn: r => r.mRisk > 0.7 },
+  { id:'R06', name:'Card-not-present + intl',       sev:'HIGH',     w:0.20, fn: r => !r.cardPresent && r.isIntl },
+  { id:'R07', name:'Large amount + location change',sev:'CRITICAL', w:0.35, fn: r => r.amtVsAvg > 3 && r.locChange },
+];
+const MAX_RULE_W = RULES.reduce((s,r) => s + r.w, 0);
+
+function scoreTransaction(t) {
+  const fired = RULES.filter(r => r.fn(t));
+  const ruleScore = Math.min(fired.reduce((s,r) => s+r.w, 0) / MAX_RULE_W, 1);
+
+  // Heuristic ML probability
+  let ml = 0;
+  if (t.hour < 6)       ml += 0.35;
+  if (t.mRisk > 0.7)    ml += 0.30;
+  if (t.vel >= 5)       ml += 0.15;
+  if (t.locChange)      ml += 0.12;
+  if (!t.cardPresent)   ml += 0.08;
+  if (t.isIntl)         ml += 0.05;
+  if (t.amtVsAvg > 5)   ml += 0.20;
+  ml = Math.min(ml + Math.random() * 0.05, 1);
+
+  const combined = 0.40 * ruleScore + 0.60 * ml;
+  const score = Math.round(combined * 100 * 10) / 10;
+  const tier = score >= 80 ? 'CRITICAL' : score >= 60 ? 'HIGH' : score >= 40 ? 'MEDIUM' : score >= 20 ? 'LOW' : 'MINIMAL';
+  return { score, tier, fired, mlProb: Math.round(ml * 100), ruleScore: Math.round(ruleScore * 100) };
+}
+
+function randTxn(forceHigh) {
+  const fraud = forceHigh || Math.random() < 0.07;
+  const avgAmt = 200 + Math.random() * 800;
+  const amt = fraud
+    ? (Math.random() < 0.6 ? 800 + Math.random() * 4200 : 1 + Math.random() * 4)
+    : avgAmt * (0.5 + Math.random());
+  const t = {
+    id:         'TXN-' + Math.random().toString(36).slice(2,8).toUpperCase(),
+    amount:     Math.round(amt),
+    avgAmt:     Math.round(avgAmt),
+    amtVsAvg:   amt / (avgAmt + 1),
+    hour:       fraud ? Math.floor(Math.random() * 5) : 8 + Math.floor(Math.random() * 14),
+    vel:        fraud ? 5 + Math.floor(Math.random() * 12) : Math.floor(Math.random() * 3),
+    mRisk:      fraud ? 0.6 + Math.random() * 0.4 : Math.random() * 0.4,
+    locChange:  fraud ? Math.random() > 0.2 : Math.random() > 0.9,
+    cardPresent:fraud ? Math.random() > 0.7 : Math.random() > 0.2,
+    isIntl:     fraud ? Math.random() > 0.3 : Math.random() > 0.85,
+  };
+  const result = scoreTransaction(t);
+  return { ...t, ...result };
+}
+
+// ── Pre-generate dataset ───────────────────
+const dataset = Array.from({length: 200}, (_,i) => randTxn(i < 10 && Math.random() > 0.5));
+dataset.sort(() => Math.random() - 0.5);
+
+// ── Dashboard charts ───────────────────────
+let distChart, tierChart, fiChart;
+
+function initDashboardCharts() {
+  const scores = dataset.map(t => t.score);
+  const bins = Array(10).fill(0);
+  scores.forEach(s => bins[Math.min(9, Math.floor(s / 10))]++);
+
+  const tierCounts = {CRITICAL:0,HIGH:0,MEDIUM:0,LOW:0,MINIMAL:0};
+  dataset.forEach(t => tierCounts[t.tier]++);
+
+  distChart = new Chart(document.getElementById('chartDist'), {
+    type: 'bar',
+    data: {
+      labels: ['0-10','10-20','20-30','30-40','40-50','50-60','60-70','70-80','80-90','90-100'],
+      datasets: [{
+        label: 'Transactions',
+        data: bins,
+        backgroundColor: bins.map((_,i) => i >= 8 ? '#ff4545' : i >= 6 ? '#ffb020' : i >= 4 ? '#00c9ff' : '#00e5a0'),
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: { ticks: { color: '#6b7280', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+
+  tierChart = new Chart(document.getElementById('chartTier'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Critical','High','Medium','Low','Minimal'],
+      datasets: [{
+        data: [tierCounts.CRITICAL, tierCounts.HIGH, tierCounts.MEDIUM, tierCounts.LOW, tierCounts.MINIMAL],
+        backgroundColor: ['#ff4545','#ffb020','#00c9ff','#80c0ff','#00e5a0'],
+        borderWidth: 0, hoverOffset: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { color: '#6b7280', font: { family: 'Syne', size: 11 }, boxWidth: 10, padding: 10 } } }
+    }
+  });
+
+  const fi = [0.336,0.308,0.148,0.097,0.065,0.019,0.014,0.007,0.005,0.001];
+  const fiLabels = ['hour','merchant_risk','velocity_1h','location_change','amount','card_present','is_international','amount_vs_avg','days_since_last','avg_amount_30d'];
+  fiChart = new Chart(document.getElementById('chartFI'), {
+    type: 'bar',
+    indexAxis: 'y',
+    data: {
+      labels: fiLabels,
+      datasets: [{
+        data: fi,
+        backgroundColor: 'rgba(0,229,160,0.7)',
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' }, max: 0.4 },
+        y: { ticks: { color: '#9ca3af', font: { family: 'IBM Plex Mono', size: 11 } }, grid: { display: false } }
+      }
+    }
+  });
+
+  // Metrics
+  const alerts = dataset.filter(t => t.tier === 'CRITICAL' || t.tier === 'HIGH').length;
+  const avgScore = Math.round(dataset.reduce((s,t) => s + t.score, 0) / dataset.length * 10) / 10;
+  document.getElementById('m-total').textContent = dataset.length.toLocaleString();
+  document.getElementById('m-new').textContent = Math.floor(dataset.length * 0.12);
+  document.getElementById('m-alerts').textContent = alerts;
+  document.getElementById('m-avg-score').textContent = avgScore;
+  document.getElementById('last-updated').textContent = new Date().toLocaleTimeString();
+}
+
+// ── Live Feed ──────────────────────────────
+let feedIdx = 0;
+function startFeed() {
+  feedInterval = setInterval(() => {
+    if (!feedRunning) return;
+    const t = dataset[feedIdx % dataset.length];
+    feedIdx++;
+    addFeedRow(t);
+  }, 600);
+}
+function addFeedRow(t) {
+  const tbody = document.getElementById('feed-body');
+  const score = t.score;
+  const color = score >= 80 ? '#ff7070' : score >= 60 ? '#ffcc55' : score >= 40 ? '#50d4ff' : '#9ca3af';
+  const fill = score >= 80 ? '#ff4545' : score >= 60 ? '#ffb020' : score >= 40 ? '#00c9ff' : '#00e5a0';
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td style="color:var(--text);font-size:12px">${t.id}</td>
+    <td>$${t.amount.toLocaleString()}</td>
+    <td>${t.hour}:00</td>
+    <td>${t.vel}/h</td>
+    <td>
+      <div class="score-bar-wrap">
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${score}%;background:${fill}"></div></div>
+        <span class="score-num" style="color:${color}">${score}</span>
+      </div>
+    </td>
+    <td><span class="badge ${t.tier}">${t.tier}</span></td>
+    <td style="color:var(--muted)">${t.fired.length}</td>
+  `;
+  tbody.insertBefore(tr, tbody.firstChild);
+  while (tbody.children.length > 30) tbody.removeChild(tbody.lastChild);
+}
+function clearFeed() { document.getElementById('feed-body').innerHTML = ''; feedIdx = 0; }
+function toggleFeed() {
+  feedRunning = !feedRunning;
+  document.getElementById('feed-btn').textContent = feedRunning ? '■ PAUSE' : '▶ RESUME';
+}
+
+// ── Simulator ─────────────────────────────
+function runSimulator() {
+  const amount   = +document.getElementById('s-amount').value;
+  const hour     = +document.getElementById('s-hour').value;
+  const vel      = +document.getElementById('s-velocity').value;
+  const mRisk    = +document.getElementById('s-risk').value;
+  const avgAmt   = +document.getElementById('s-avg').value;
+  const locChange = document.getElementById('s-loc').checked;
+  const cardPresent = document.getElementById('s-card').checked;
+  const isIntl   = document.getElementById('s-intl').checked;
+
+  const t = { amount, hour, vel, mRisk, amtVsAvg: amount/(avgAmt+1), locChange, cardPresent, isIntl };
+  const r = scoreTransaction(t);
+
+  const color = r.score >= 80 ? '#ff4545' : r.score >= 60 ? '#ffb020' : r.score >= 40 ? '#00c9ff' : r.score >= 20 ? '#80c0ff' : '#00e5a0';
+  const sevColor = { CRITICAL:'#ff7070', HIGH:'#ffcc55', MEDIUM:'#50d4ff', LOW:'#80c0ff', MINIMAL:'#00e5a0' };
+
+  const panel = document.getElementById('result-panel');
+  panel.innerHTML = `
+    <div class="result-tier" style="color:${color}">${r.tier}</div>
+    <div class="score-circle-wrap">
+      <div>
+        <div class="score-big" style="color:${color}">${r.score}</div>
+        <div class="score-label">fraud score / 100</div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);line-height:2">
+        ${r.score >= 60 ? '<span style="color:var(--danger);font-weight:700">⚠ ALERT TRIGGERED</span>' : '<span style="color:var(--accent)">✓ Below Alert Threshold</span>'}<br>
+        $${amount.toLocaleString()} at ${hour}:00
+      </div>
+    </div>
+    <div class="breakdown">
+      <div class="breakdown-row">
+        <span class="breakdown-key">ML Probability</span>
+        <div class="breakdown-bar-wrap"><div class="breakdown-bar" style="width:${r.mlProb}%;background:#b080ff"></div></div>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--text)">${r.mlProb}%</span>
+      </div>
+      <div class="breakdown-row">
+        <span class="breakdown-key">Rule Score</span>
+        <div class="breakdown-bar-wrap"><div class="breakdown-bar" style="width:${r.ruleScore}%;background:#ffb020"></div></div>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--text)">${r.ruleScore}%</span>
+      </div>
+    </div>
+    <div class="fired-rules">
+      <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);margin-bottom:6px">
+        ${r.fired.length ? r.fired.length + ' rules fired' : 'No rules triggered'}
+      </div>
+      ${r.fired.map(rule => `
+        <div class="fired-rule">
+          <span class="fired-rule-sev badge ${rule.sev}" style="font-size:9px">${rule.sev}</span>
+          <span style="color:var(--muted)">${rule.id}</span>
+          <span style="color:var(--text)">${rule.name}</span>
+        </div>`).join('')}
+    </div>
+  `;
+}
+
+// ── Pattern charts ─────────────────────────
+let patternsInited = false;
+function initPatternCharts() {
+  if (patternsInited) return;
+  patternsInited = true;
+
+  const timeLabels = Array.from({length:50}, (_,i) => `T-${50-i}`);
+  const timeScores = dataset.slice(0,50).map(t => t.score);
+  new Chart(document.getElementById('chartTime'), {
+    type: 'line',
+    data: {
+      labels: timeLabels,
+      datasets: [{
+        data: timeScores,
+        borderColor: '#00e5a0',
+        backgroundColor: 'rgba(0,229,160,0.06)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: timeScores.map(s => s >= 60 ? 4 : 0),
+        pointBackgroundColor: timeScores.map(s => s >= 80 ? '#ff4545' : '#ffb020'),
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#6b7280', font: { size: 9, family:'IBM Plex Mono' }, maxTicksLimit:8 }, grid: { color:'rgba(255,255,255,0.04)' } },
+        y: { min:0, max:100, ticks: { color:'#6b7280', font:{family:'IBM Plex Mono',size:10} }, grid: { color:'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+
+  const ruleCounts = RULES.map(rule => dataset.filter(t => t.fired.find(f => f.id === rule.id)).length);
+  new Chart(document.getElementById('chartRules'), {
+    type: 'bar',
+    data: {
+      labels: RULES.map(r => r.id),
+      datasets: [{
+        data: ruleCounts,
+        backgroundColor: ['#ff4545','#ff7070','#ffb020','#ffd070','#b080ff','#8060d0','#ff9050'],
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#9ca3af', font:{family:'IBM Plex Mono',size:11} }, grid:{display:false} },
+        y: { ticks: { color:'#6b7280', font:{family:'IBM Plex Mono',size:10} }, grid:{color:'rgba(255,255,255,0.04)'} }
+      }
+    }
+  });
+
+  const scatter = dataset.slice(0,100).map(t => ({ x: t.amount, y: t.score }));
+  new Chart(document.getElementById('chartScatter'), {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        data: scatter,
+        backgroundColor: scatter.map(p => p.y >= 60 ? 'rgba(255,69,69,0.7)' : 'rgba(0,229,160,0.4)'),
+        pointRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display:true, text:'Amount ($)', color:'#6b7280', font:{family:'Syne',size:10} }, ticks:{color:'#6b7280',font:{family:'IBM Plex Mono',size:9}}, grid:{color:'rgba(255,255,255,0.04)'} },
+        y: { title: { display:true, text:'Fraud Score', color:'#6b7280', font:{family:'Syne',size:10} }, min:0, max:100, ticks:{color:'#6b7280',font:{family:'IBM Plex Mono',size:10}}, grid:{color:'rgba(255,255,255,0.04)'} }
+      }
+    }
+  });
+
+  const hourAlerts = Array(24).fill(0);
+  const hourTotal  = Array(24).fill(0);
+  dataset.forEach(t => { hourTotal[t.hour]++; if (t.score >= 60) hourAlerts[t.hour]++; });
+  const hourRate = hourTotal.map((tot,i) => tot > 0 ? Math.round(hourAlerts[i]/tot*100) : 0);
+  new Chart(document.getElementById('chartHour'), {
+    type: 'bar',
+    data: {
+      labels: Array.from({length:24}, (_,i) => `${i}:00`),
+      datasets: [{
+        label: 'Alert rate %',
+        data: hourRate,
+        backgroundColor: hourRate.map(r => r > 30 ? '#ff4545' : r > 10 ? '#ffb020' : '#00e5a0'),
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks:{color:'#6b7280',font:{family:'IBM Plex Mono',size:8},maxTicksLimit:12}, grid:{display:false} },
+        y: { ticks:{color:'#6b7280',font:{family:'IBM Plex Mono',size:10}}, grid:{color:'rgba(255,255,255,0.04)'}, title:{display:true,text:'Alert %',color:'#6b7280',font:{family:'Syne',size:10}} }
+      }
+    }
+  });
+}
+
+// ── Init ───────────────────────────────────
+initDashboardCharts();
+startFeed();
+</script>
+</body>
+</html>
